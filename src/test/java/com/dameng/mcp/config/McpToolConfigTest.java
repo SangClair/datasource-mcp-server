@@ -1,5 +1,6 @@
 package com.dameng.mcp.config;
 
+import com.dameng.mcp.metadata.MetadataCatalog;
 import com.dameng.mcp.service.DatabaseMetadataService;
 import com.dameng.mcp.service.DatabaseQueryService;
 import com.dameng.mcp.service.DatabaseStatisticsService;
@@ -33,7 +34,7 @@ class McpToolConfigTest {
     }
 
     @Test
-    void registersOnlyTheThirtyTwoV3ToolsWithSchemasAndAnnotations() {
+    void registersOnlyTheThirtyFiveV3ToolsWithSchemasAndAnnotations() {
         McpToolConfig config = new McpToolConfig();
         McpToolProperties properties = new McpToolProperties();
         ObjectMapper mapper = new ObjectMapper();
@@ -45,11 +46,12 @@ class McpToolConfigTest {
                 mock(DatabaseStatisticsService.class), mock(DatabaseWriteService.class),
                 mock(ElasticsearchToolService.class), mock(ElasticsearchExportService.class),
                 mock(RedisToolService.class),
-                mock(KafkaToolService.class));
+                mock(KafkaToolService.class), mock(MetadataCatalog.class));
 
         Set<String> names = tools.stream().map(tool -> tool.tool().name()).collect(Collectors.toSet());
-        assertThat(tools).hasSize(32);
+        assertThat(tools).hasSize(35);
         assertThat(names).containsExactlyInAnyOrder(
+                "db_search_context", "db_find_relationships", "db_metadata_status",
                 "datasource_list", "db_list_schemas", "db_list_tables", "db_describe_table",
                 "db_query", "db_sample_rows", "db_table_statistics", "db_column_statistics",
                 "db_insert", "db_update", "db_delete", "db_execute_sql",

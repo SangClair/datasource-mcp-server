@@ -35,6 +35,14 @@ spring:
 
 # 动态数据源持久化（http 模式下 Web 新增的数据源写入嵌入式 H2 库，重启自动恢复）
 mcp:
+  # 关系型数据库元数据索引。首次按需加载，可选择启动预热。
+  metadata:
+    path: ${user.home}/.dameng-mcp/metadata
+    auto-server: true
+    refresh-interval: 6h
+    prewarm: false
+    # schemas:
+    #   business: [APP, HR]  # 按数据源名称设置索引范围
   activity:
     directory: ./datasource-mcp/activity
     confirmation-enabled: true

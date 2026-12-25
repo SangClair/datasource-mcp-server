@@ -1,5 +1,7 @@
 package com.dameng.mcp.service;
 
+import com.dameng.mcp.metadata.MetadataCatalog;
+import com.dameng.mcp.security.SqlSecurityValidator;
 import com.dameng.mcp.adapter.DatabaseAdapter;
 import com.dameng.mcp.adapter.DataSourceRegistry;
 import com.dameng.mcp.model.ColumnInfo;
@@ -28,7 +30,13 @@ public class DatabaseMetadataService {
 
     private final DataSourceRegistry registry;
 
-    public DatabaseMetadataService(DataSourceRegistry registry) {
+    private final MetadataCatalog catalog;
+    private final SqlSecurityValidator validator;
+
+    public DatabaseMetadataService(DataSourceRegistry registry, MetadataCatalog catalog,
+                                   SqlSecurityValidator validator) {
+        this.catalog = catalog;
+        this.validator = validator;
         this.registry = registry;
     }
 
@@ -101,8 +109,7 @@ public class DatabaseMetadataService {
             return "参数错误：schema 不能为空。";
         }
         try {
-            DatabaseAdapter adapter = resolveAdapter(datasource);
-            List<TableInfo> tables = adapter.listTables(schema);
+            List<TableInfo> tables = listTableRecords(datasource, schema);
             if (tables == null || tables.isEmpty()) {
                 return "数据源 [" + displayDatasource(datasource) + "] 模式 [" + schema + "] 下未找到任何表。";
             }
@@ -141,8 +148,7 @@ public class DatabaseMetadataService {
             return "参数错误：table 不能为空。";
         }
         try {
-            DatabaseAdapter adapter = resolveAdapter(datasource);
-            TableDefinition definition = adapter.describeTable(schema, table);
+            TableDefinition definition = describeTableRecord(datasource, schema, table);
             if (definition == null || definition.getColumns() == null || definition.getColumns().isEmpty()) {
                 return "表 [" + schema + "." + table + "] 不存在或没有列信息。";
             }
@@ -188,13 +194,18 @@ public class DatabaseMetadataService {
 
     public List<TableInfo> listTableRecords(String datasource, String schema) {
         requireText(schema, "schema");
-        return resolveAdapter(datasource).listTables(schema);
+        validator.validateIdentifier(schema, "schema");
+        var cached = catalog.list(datasource, schema);
+        return cached != null ? cached : resolveAdapter(datasource).listTables(schema);
     }
 
     public TableDefinition describeTableRecord(String datasource, String schema, String table) {
         requireText(schema, "schema");
         requireText(table, "table");
-        return resolveAdapter(datasource).describeTable(schema, table);
+        validator.validateIdentifier(schema, "schema");
+        validator.validateIdentifier(table, "table");
+        var cached = catalog.describe(datasource, schema, table);
+        return cached != null ? cached : resolveAdapter(datasource).describeTable(schema, table);
     }
 
     public String resolvedDatasource(String datasource) {

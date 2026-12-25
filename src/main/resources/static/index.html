@@ -270,6 +270,26 @@
         document.getElementById('mcpUrl').textContent = base + '/mcp';
     }
 
+    async function refreshMetadata(button) {
+        button.disabled = true;
+        button.textContent = '刷新中…';
+        try {
+            const res = await fetch(API + '/' + button.dataset.source + '/metadata/refresh',
+                {method: 'POST', headers: headers()});
+            const json = await res.json();
+            if (!json.success) throw new Error(json.message);
+            const d = json.data;
+            showMsg(decodeURIComponent(button.dataset.source) + ' 索引已刷新，' + d.table_count +
+                ' 张表，' + d.column_count + ' 个字段，' + d.relationship_count + ' 条关联' +
+                (d.persisted ? '' : '（仅内存，未持久化）'), true);
+        } catch (e) {
+            showMsg('刷新失败：' + e.message, false);
+        } finally {
+            button.disabled = false;
+            button.textContent = '刷新索引';
+        }
+    }
+
     async function loadList() {
         const body = document.getElementById('dsTableBody');
         try {
@@ -295,6 +315,9 @@
                     ? '<span class="tag tag-online">已连接</span>'
                     : '<span class="tag tag-offline">恢复失败</span>'
                         + (d.error ? `<div class="status-error">${esc(d.error)}</div>` : '');
+                const refresh = d.available !== false && ['dameng', 'oracle', 'mysql'].includes(d.type.toLowerCase())
+                    ? `<button class="btn-ghost" data-source="${encodeURIComponent(d.name)}" onclick="refreshMetadata(this)">刷新索引</button>`
+                    : '';
                 const del = d.dynamic
                     ? `<button class="btn-ghost" style="padding:5px 12px;font-size:13px;margin-right:6px;" onclick="editDataSource('${encodeURIComponent(d.name)}')">编辑</button>`
                         + `<button class="btn-del" onclick="removeDataSource('${encodeURIComponent(d.name)}')">删除</button>`
@@ -306,7 +329,7 @@
                     <td>${ro}</td>
                     <td>${src}</td>
                     <td>${esc(d.description)}</td>
-                    <td>${del}</td>
+                    <td>${refresh} ${del}</td>
                 </tr>`;
             }).join('');
         } catch (e) {

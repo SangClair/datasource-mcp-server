@@ -30,6 +30,20 @@ import java.util.Map;
 @Slf4j
 @Component
 public class DataSourceRegistry {
+    private java.util.function.Consumer<String> invalidation = name -> {};
+
+    public synchronized void onMetadataInvalidation(java.util.function.Consumer<String> listener) {
+        invalidation = listener;
+    }
+
+    public synchronized List<String> relationalNames() {
+        return List.copyOf(adapters.keySet());
+    }
+
+    public synchronized void invalidateMetadata(String name) {
+        if (adapters.containsKey(name)) invalidation.accept(name);
+    }
+
 
     /**
      * 数据源名称 -> 适配器实例
@@ -76,6 +90,7 @@ public class DataSourceRegistry {
      */
     public synchronized void register(String name, DatabaseAdapter adapter, DataSource dataSource,
                                       DataSourceProperties.DataSourceItem config) {
+        invalidateMetadata(name);
         adapters.put(name, adapter);
         dataSources.put(name, dataSource);
         configs.put(name, config);
@@ -127,6 +142,7 @@ public class DataSourceRegistry {
      * @param name 数据源名称
      */
     public synchronized void unregister(String name) {
+        invalidateMetadata(name);
         adapters.remove(name);
         esClients.remove(name);
         redisClients.remove(name);

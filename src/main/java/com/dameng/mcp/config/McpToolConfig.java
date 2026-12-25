@@ -1,5 +1,6 @@
 package com.dameng.mcp.config;
 
+import com.dameng.mcp.metadata.MetadataCatalog;
 import com.dameng.mcp.adapter.kafka.KafkaConnection;
 import com.dameng.mcp.adapter.redis.RedisConnection;
 import com.dameng.mcp.model.DataSourceInfo;
@@ -96,14 +97,57 @@ public class McpToolConfig {
             DatabaseMetadataService metadata, DatabaseQueryService query,
             DatabaseStatisticsService statistics, DatabaseWriteService write,
             ElasticsearchToolService elasticsearch, ElasticsearchExportService elasticsearchExport,
-            RedisToolService redis, KafkaToolService kafka) {
+            RedisToolService redis, KafkaToolService kafka, MetadataCatalog catalog) {
         List<McpServerFeatures.SyncToolSpecification> tools = new ArrayList<>();
+        addMetadataTools(tools, factory, catalog);
         addDatabaseReadTools(tools, factory, properties, objectMapper, metadata, query, statistics);
         addDatabaseWriteTools(tools, factory, write);
         addElasticsearchTools(tools, factory, properties, objectMapper, elasticsearch, elasticsearchExport);
         addRedisTools(tools, factory, properties, redis);
         addKafkaTools(tools, factory, properties, objectMapper, kafka);
         return List.copyOf(tools);
+    }
+
+    private void addMetadataTools(List<McpServerFeatures.SyncToolSpecification> tools,
+                                  McpToolSpecFactory factory, MetadataCatalog catalog) {
+        var source = stringProperty("Relational data source name; omit for default");
+        tools.add(factory.create("db_search_context", "Search database context",
+                "Start here for business questions with unknown tables. Use space-separated keywords. Returns relevant columns and real FK joins. Check stale and truncated.",
+                inputSchema(props("datasource", source, "schema", stringProperty("Optional exact schema"),
+                        "query", stringProperty("Business keywords, table names or column names"),
+                        "max_tables", integerProperty("1–20, default 5 including bridges"),
+                        "max_columns", integerProperty("1–500, default 12 plus required fields"),
+                        "relation_depth", integerProperty("0–6, default 2")), "query"),
+                objectData(props("tables", arrayOf(OPEN_OBJECT_SCHEMA), "relations", arrayOf(OPEN_OBJECT_SCHEMA),
+                        "stale", BOOLEAN_SCHEMA, "truncated", BOOLEAN_SCHEMA), "tables", "relations", "stale", "truncated"),
+                true, args -> indexed(catalog.search(stringArg(args, "datasource"), stringArg(args, "schema"),
+                        requiredString(args, "query"), intArg(args, "max_tables", 5),
+                        intArg(args, "max_columns", 12), intArg(args, "relation_depth", 2)))));
+        tools.add(factory.create("db_find_relationships", "Find foreign key paths",
+                "For known tables, return shortest foreign key paths per pair, up to 8 alternatives. found=false means no path within depth.",
+                inputSchema(props("datasource", source, "tables", map("type", "array", "items", STRING_SCHEMA,
+                        "description", "2–8 distinct schema.table names", "minItems", 2, "maxItems", 8),
+                        "max_depth", integerProperty("1–6, default 3")), "tables"),
+                objectData(props("pairs", arrayOf(OPEN_OBJECT_SCHEMA), "truncated", BOOLEAN_SCHEMA,
+                        "stale", BOOLEAN_SCHEMA), "pairs", "truncated", "stale"), true, args -> {
+                    if (!(args.get("tables") instanceof List<?> tables))
+                        throw new IllegalArgumentException("tables 必须为数组");
+                    return indexed(catalog.relationships(stringArg(args, "datasource"), tables,
+                            intArg(args, "max_depth", 3)));
+                }));
+        tools.add(factory.create("db_metadata_status", "Metadata index status",
+                "Check schema coverage, counts, freshness and persistence. No manual refresh.",
+                inputSchema(props("datasource", source)), objectData(props("schemas", arrayOf(STRING_SCHEMA),
+                        "state", STRING_SCHEMA, "stale", BOOLEAN_SCHEMA, "table_count", INTEGER_SCHEMA,
+                        "column_count", INTEGER_SCHEMA, "relationship_count", INTEGER_SCHEMA,
+                        "updated_at", STRING_SCHEMA, "persisted", BOOLEAN_SCHEMA), "state", "stale"),
+                true, args -> indexed(catalog.status(stringArg(args, "datasource")))));
+    }
+
+    private static ToolResponse indexed(Map<String,Object> data) {
+        return ToolResponse.ok(data, Boolean.TRUE.equals(data.get("stale"))
+                ? List.of("索引过期或不可用，请用 db_describe_table 核对关键字段。") : List.of(),
+                map("datasource", data.get("datasource"), "truncated", data.get("truncated")));
     }
 
     private void addDatabaseReadTools(List<McpServerFeatures.SyncToolSpecification> tools,
@@ -124,7 +168,7 @@ public class McpToolConfig {
                     return ok(map("items", page.items()), pageMeta(metadata.resolvedDatasource(datasource), page));
                 }));
         tools.add(factory.create("db_list_tables", "List database tables",
-                "List tables and comments in a schema. Results are paginated.",
+                "Use only for explicit table inventories. For discovery prefer db_search_context. Paginated.",
                 inputSchema(props("datasource", stringProperty("Relational data source name; omit for default"),
                         "schema", stringProperty("Schema name"), "cursor", cursorProperty(),
                         "limit", limitProperty()), "schema"), arrayData("items", TABLE_INFO_SCHEMA), true, args -> {
@@ -134,7 +178,7 @@ public class McpToolConfig {
                     return ok(map("items", page.items()), pageMeta(metadata.resolvedDatasource(datasource), page));
                 }));
         tools.add(factory.create("db_describe_table", "Describe database table",
-                "Return table metadata and a paginated list of columns.",
+                "Return full column details for a known table, paginated. For joins prefer db_find_relationships.",
                 inputSchema(props("datasource", stringProperty("Relational data source name; omit for default"),
                         "schema", stringProperty("Schema name"), "table", stringProperty("Table name"),
                         "cursor", cursorProperty(), "limit", limitProperty()), "schema", "table"),
@@ -154,7 +198,7 @@ public class McpToolConfig {
                             pageMeta(metadata.resolvedDatasource(datasource), page));
                 }));
         tools.add(factory.create("db_query", "Query database",
-                "Execute one read-only SQL query. Rows and cell values are bounded; use SQL predicates for subsequent pages.",
+                "Use directly when the schema is known. Execute one read-only SQL query. Rows and cell values are bounded; use SQL predicates for subsequent pages.",
                 inputSchema(props("datasource", stringProperty("Relational data source name; omit for default"),
                         "sql", stringProperty("Read-only SELECT, WITH, EXPLAIN or SHOW SQL"),
                         "limit", limitProperty()), "sql"),

@@ -1,5 +1,6 @@
 package com.dameng.mcp.adapter;
 
+import com.dameng.mcp.metadata.SchemaSnapshot;
 import com.dameng.mcp.model.*;
 
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.Map;
 public interface DatabaseAdapter {
 
     List<String> listSchemas();
+
+    SchemaSnapshot readSchema(String schema);
 
     List<TableInfo> listTables(String schema);
 

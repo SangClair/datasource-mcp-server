@@ -1,5 +1,7 @@
 package com.dameng.mcp.adapter.oracle;
 
+import com.dameng.mcp.metadata.SchemaSnapshot;
+import com.dameng.mcp.metadata.CatalogReader;
 import com.dameng.mcp.adapter.DatabaseAdapter;
 import com.dameng.mcp.model.ColumnInfo;
 import com.dameng.mcp.model.ColumnStatistics;
@@ -55,6 +57,11 @@ public class OracleDatabaseAdapter implements DatabaseAdapter {
         this.securityValidator = securityValidator;
         this.readonly = readonly;
         this.jdbcTemplate.setQueryTimeout(DEFAULT_QUERY_TIMEOUT_SECONDS);
+    }
+
+    @Override
+    public SchemaSnapshot readSchema(String schema) {
+        return CatalogReader.read(jdbcTemplate, dialect, schema);
     }
 
     @Override

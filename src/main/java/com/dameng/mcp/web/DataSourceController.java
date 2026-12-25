@@ -1,5 +1,6 @@
 package com.dameng.mcp.web;
 
+import com.dameng.mcp.metadata.MetadataCatalog;
 import com.dameng.mcp.config.DataSourceProperties;
 import com.dameng.mcp.model.DataSourceInfo;
 import com.dameng.mcp.service.DataSourceManager;
@@ -36,9 +37,24 @@ public class DataSourceController {
     private final DataSourceManager manager;
     private final DataSourceProperties properties;
 
-    public DataSourceController(DataSourceManager manager, DataSourceProperties properties) {
+    private final MetadataCatalog catalog;
+
+    public DataSourceController(DataSourceManager manager, DataSourceProperties properties, MetadataCatalog catalog) {
+        this.catalog = catalog;
         this.manager = manager;
         this.properties = properties;
+    }
+
+    @PostMapping("/{name}/metadata/refresh")
+    public ApiResponse<java.util.Map<String,Object>> refreshMetadata(@PathVariable("name") String name,
+                                                                     HttpServletRequest request) {
+        String denied = checkToken(request);
+        if (denied != null) return ApiResponse.fail(denied);
+        try {
+            return ApiResponse.ok("索引已刷新", catalog.refresh(name));
+        } catch (RuntimeException ex) {
+            return ApiResponse.fail(safeMessage(ex));
+        }
     }
 
     /**

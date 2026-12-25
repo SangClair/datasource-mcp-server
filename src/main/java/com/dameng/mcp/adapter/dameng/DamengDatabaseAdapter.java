@@ -1,5 +1,7 @@
 package com.dameng.mcp.adapter.dameng;
 
+import com.dameng.mcp.metadata.SchemaSnapshot;
+import com.dameng.mcp.metadata.CatalogReader;
 import com.dameng.mcp.adapter.DatabaseAdapter;
 import com.dameng.mcp.model.ColumnInfo;
 import com.dameng.mcp.model.ColumnStatistics;
@@ -59,6 +61,11 @@ public class DamengDatabaseAdapter implements DatabaseAdapter {
         this.readonly = readonly;
         // 设置统一查询超时，作为 SQL 长查询的兜底保护
         this.jdbcTemplate.setQueryTimeout(DEFAULT_QUERY_TIMEOUT_SECONDS);
+    }
+
+    @Override
+    public SchemaSnapshot readSchema(String schema) {
+        return CatalogReader.read(jdbcTemplate, dialect, schema);
     }
 
     @Override

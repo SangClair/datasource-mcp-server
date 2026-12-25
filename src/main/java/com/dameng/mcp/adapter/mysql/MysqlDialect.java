@@ -112,4 +112,31 @@ public class MysqlDialect implements DatabaseDialect {
     private String quoteIdentifier(String identifier) {
         return identifier;
     }
+
+    @Override
+    public String catalogColumns() {
+        return """
+                SELECT t.TABLE_NAME, t.TABLE_COMMENT, c.COLUMN_NAME, c.DATA_TYPE,
+                       c.CHARACTER_MAXIMUM_LENGTH, c.NUMERIC_SCALE, c.IS_NULLABLE,
+                       c.COLUMN_COMMENT, c.COLUMN_DEFAULT
+                FROM INFORMATION_SCHEMA.TABLES t
+                JOIN INFORMATION_SCHEMA.COLUMNS c ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME
+                WHERE t.TABLE_SCHEMA=? AND t.TABLE_TYPE='BASE TABLE'
+                ORDER BY t.TABLE_NAME, c.ORDINAL_POSITION
+                """;
+    }
+
+    @Override
+    public String catalogKeys() {
+        return """
+                SELECT k.TABLE_NAME, k.CONSTRAINT_NAME,
+                       CASE k.CONSTRAINT_TYPE WHEN 'PRIMARY KEY' THEN 'P' WHEN 'UNIQUE' THEN 'U' ELSE 'R' END,
+                       c.COLUMN_NAME, c.REFERENCED_TABLE_SCHEMA, c.REFERENCED_TABLE_NAME, c.REFERENCED_COLUMN_NAME
+                FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS k
+                JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE c ON c.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA
+                    AND c.TABLE_SCHEMA=k.TABLE_SCHEMA AND c.TABLE_NAME=k.TABLE_NAME AND c.CONSTRAINT_NAME=k.CONSTRAINT_NAME
+                WHERE k.TABLE_SCHEMA=? AND k.CONSTRAINT_TYPE IN ('PRIMARY KEY','UNIQUE','FOREIGN KEY')
+                ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, c.ORDINAL_POSITION
+                """;
+    }
 }

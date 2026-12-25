@@ -137,7 +137,9 @@ public class McpToolSpecFactory {
             entry.put("clientVersion", version);
             entry.put("tool", name);
             entry.put("datasource", datasource);
-            entry.put("durationMs", (System.nanoTime() - start) / 1_000_000L);
+            long elapsed = System.nanoTime() - start;
+            entry.put("durationMs", elapsed / 1_000_000L);
+            entry.put("durationMicros", elapsed / 1_000L);
             entry.put("status", Boolean.TRUE.equals(result.isError()) ? "error" : "ok");
             if (result.structuredContent() instanceof Map<?, ?> structured) entry.put("error", structured.get("error"));
             entry.put("request", args);

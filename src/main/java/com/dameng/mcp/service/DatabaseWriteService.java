@@ -93,6 +93,7 @@ public class DatabaseWriteService {
             DatabaseAdapter adapter = resolveAdapter(datasource);
             long startTime = System.currentTimeMillis();
             adapter.executeRaw(sql);
+            registry.invalidateMetadata(resolvedName);
             long elapsed = System.currentTimeMillis() - startTime;
 
             StringBuilder result = new StringBuilder();
@@ -157,6 +158,8 @@ public class DatabaseWriteService {
         long start = System.currentTimeMillis();
         try {
             resolveAdapter(datasource).executeRaw(cleaned);
+            if (!List.of("SELECT", "INSERT", "UPDATE", "DELETE", "MERGE").contains(statementType))
+                registry.invalidateMetadata(resolvedName);
             long duration = System.currentTimeMillis() - start;
             auditAfter(statementType, resolvedName, cleaned, -1, duration, true);
             return new SqlOperationResult(resolvedName, statementType, duration, unsafeScope, warnings);

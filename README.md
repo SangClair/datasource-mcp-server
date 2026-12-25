@@ -460,16 +460,65 @@ logging:
 
 ## 可用工具列表
 
-> v3 共提供 32 个工具。工具名统一为 snake_case；旧 camelCase/v2 名称不再注册。
+> v3 共提供 35 个工具。工具名统一为 snake_case；旧 camelCase/v2 名称不再注册。
 
 | 类型 | 只读工具 | 写工具 |
 | ---- | -------- | ------ |
-| 通用/关系型 | `datasource_list`、`db_list_schemas`、`db_list_tables`、`db_describe_table`、`db_query`、`db_sample_rows`、`db_table_statistics`、`db_column_statistics` | `db_insert`、`db_update`、`db_delete`、`db_execute_sql` |
+| 通用/关系型 | `datasource_list`、`db_search_context`、`db_find_relationships`、`db_metadata_status`、`db_list_schemas`、`db_list_tables`、`db_describe_table`、`db_query`、`db_sample_rows`、`db_table_statistics`、`db_column_statistics` | `db_insert`、`db_update`、`db_delete`、`db_execute_sql` |
 | Elasticsearch | `es_list_indices`、`es_get_mapping`、`es_count_documents`、`es_search`、`es_get_export_status`、`es_list_exports` | `es_start_export`、`es_cancel_export`、`es_index_document`、`es_delete_document` |
 | Redis | `redis_scan_keys`、`redis_get_key_info`、`redis_get_value` | `redis_set_value`、`redis_delete_key`、`redis_set_expiry` |
 | Kafka | `kafka_list_topics`、`kafka_describe_topic`、`kafka_list_consumer_groups`、`kafka_peek_messages` | 无 |
 
 列表工具统一接受可选的 `cursor` 和 `limit`（默认 100、最大 500），并在 `meta` 中返回 `returned_count`、`has_more` 和 `next_cursor`。`datasource` 为空时使用对应类型的默认数据源。
+
+### 关系型数据库元数据索引
+
+达梦、Oracle 和 MySQL 使用本地 H2 快照、内存倒排索引和外键图。首次调用搜索、关系、状态、表清单或表详情时，服务会尝试恢复快照。没有有效快照时，服务列出可见 Schema，再为每个纳入范围的 Schema 执行两次批量查询，分别读取表和列、约束和列序。首次构建可能较慢，大库建议配置白名单和启动预热。
+
+| 只读工具 | 示例参数 | 结果 |
+| --- | --- | --- |
+| `db_search_context` | `{"query":"部门 订单 金额","datasource":"business","schema":"APP"}` | 相关表和字段、已知主键和唯一键、外键条件、遗漏字段数 |
+| `db_find_relationships` | `{"tables":["APP.ORDERS","APP.DEPT"],"max_depth":3}` | 每对表的最短路径，包含中间表和完整复合键条件。深度内没有路径时返回 `found=false` |
+| `db_metadata_status` | `{"datasource":"business"}` | 已索引 Schema、表/字段/外键数量、更新时间、刷新状态和持久化状态 |
+
+搜索只要求 `query`。使用空格分隔关键词，中文按相邻字符匹配，英文按单词和下划线拆分。表名、表注释精确命中优先于部分命中和字段命中。省略 Schema 时跨已索引 Schema 检索。指定 Schema 时，中间表也限于该 Schema。名称按数据库返回的大小写填写。
+
+- `max_tables` 默认 5，范围 1–20，包含中间表。`max_columns` 默认 12，范围 1–500，主键、关联字段和命中字段可突破该上限。`relation_depth` 默认 2，范围 0–6，设为 0 时跳过路径搜索。
+- 搜索对每对表至多展示一条最短路径。`truncated=true` 表示存在省略的表、列或路径。需要确认 JOIN 时用关系工具传入 2–8 个不同的 `schema.table`。其 `max_depth` 默认 3，范围 1–6，每对表最多返回 8 条等长最短路径。路径依据可见的外键，列同名不会自动建立关系。多条路径需按业务语义选择。
+- 返回仍受全局 `mcp.tools.max-output-bytes` 限制。结果过大时缩小关键词或表范围。索引只保存目录结构和注释，不采集业务行。原有 MCP 调用日志独立运行，可能包含查询结果。
+
+在现有 `mcp` 节点下合并以下配置。示例中的 `business` 是数据源名，替换为实际名称。
+
+```yaml
+mcp:
+  metadata:
+    path: ${user.home}/.dameng-mcp/metadata
+    auto-server: true
+    refresh-interval: 6h
+    prewarm: false
+    schemas:
+      business: [APP, HR]
+```
+
+未配置白名单的数据源默认覆盖全部可见 Schema。白名单仅控制索引范围，不替代数据库授权。标识符、注释、默认值等结构信息会写入 `metadata.mv.db`，请限制本地文件访问。快照按数据源名、类型、JDBC URL 和用户名的哈希隔离，白名单变化后重建。H2 不可用时仅在内存运行，状态中 `persisted=false`。
+
+已加载的数据源到期后自动刷新，最短周期为 1 秒。刷新失败会保留已有快照并返回 `stale=true`，首次构建失败时可查看状态。原有 `db_list_tables` 和 `db_describe_table` 在索引过期、不可用或未覆盖目标时回退到实时查询。当前进程成功执行 DDL 或更换、删除数据源后清理对应快照。外部 DDL、授权调整和其他进程的修改要等下次刷新才能反映。HTTP 管理页的“刷新索引”按钮会同步重建指定数据源，接口为 `POST /api/datasources/{name}/metadata/refresh`，沿用管理接口的令牌校验。
+
+#### 可复制到客户端 AGENTS.md
+
+```markdown
+查询业务数据时优先使用 data-connect。已知 SQL 和结构时直接用 db_query。
+不清楚表名时，先用 db_search_context 传入简短业务关键词，避免逐个列举 Schema 和表。
+已知表名需要完整字段时用 db_describe_table，需要确认关联时用 db_find_relationships。
+结果过期时核对实时表结构，多条路径需确认语义。无外键证据时不要把同名列当作已验证的关联。
+仅在用户要求全量清单或定向检索无法满足需求时使用 db_list_tables。
+```
+
+#### 复现元数据开销对比
+
+运行 `mvn -Dtest=MetadataBenchmarkTest test`，再用安装了 `tiktoken` 的 Python 执行 `python3 scripts/metadata_benchmark.py`。分词器仅用于离线评测，服务运行不依赖 Python。
+
+测试使用 1,000 张合成表、20,000 个字段和已预热的索引。对比按默认分页获取全部表再读取两张表详情与一次“部门 订单 金额”检索。脚本读取 `target/metadata-benchmark.jsonl`，按 `cl100k_base` 统计单份 JSON 响应，并用后续 100 次调用计算 P95。耗时覆盖 MCP 服务端处理与序列化，不含日志写盘、网络、首次建索引或模型推理。此基准量化指定工作流的差异，不能代表所有业务问题或实际客户端计费。
 
 ### v3 返回契约
 
