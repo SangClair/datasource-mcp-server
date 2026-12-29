@@ -44,7 +44,11 @@ public class DatabaseAdapterFactory {
      * 根据配置创建对应类型的数据库适配器及其底层数据源。
      */
     public Registration create(DataSourceProperties.DataSourceItem config) {
-        DataSource dataSource = createDataSource(config);
+        return create(config, false);
+    }
+
+    public Registration create(DataSourceProperties.DataSourceItem config, boolean startup) {
+        DataSource dataSource = createDataSource(config, startup);
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
 
         String type = config.getType().toLowerCase();
@@ -72,25 +76,24 @@ public class DatabaseAdapterFactory {
      * 该方法为 public，便于「测试连接」等场景复用（用完请自行关闭）。
      */
     public DataSource createDataSource(DataSourceProperties.DataSourceItem config) {
-        DruidDataSource ds = new DruidDataSource();
+        return createDataSource(config, false);
+    }
+
+    private DataSource createDataSource(DataSourceProperties.DataSourceItem config, boolean startup) {
+        RecoveringDataSource ds = new RecoveringDataSource(config);
+        // Saved sources should survive a service start during the scheduled outage.
+        ds.setAsyncInit(startup);
         ds.setUrl(config.getUrl());
         ds.setUsername(config.getUsername());
         ds.setPassword(config.getPassword());
         ds.setDriverClassName(getDriverClassName(config.getType()));
-        ds.setInitialSize(config.getInitialSize());
+        ds.setInitialSize(startup ? config.getInitialSize() : Math.max(1, config.getInitialSize()));
         ds.setMinIdle(config.getMinIdle());
         ds.setMaxActive(config.getMaxActive());
         ds.setMaxWait(config.getMaxWait());
         ds.setTestWhileIdle(true);
         ds.setValidationQuery(getValidationQuery(config.getType()));
         ds.setTimeBetweenEvictionRunsMillis(60000);
-
-        // 连接失败熔断保护：当账号密码错误或数据库不可达时，终止无限重试。
-        // 默认在连续失败 connectionErrorRetryAttempts 次后熔断一段时间，
-        // 避免每次请求都反复尝试连接数据库，导致达梦账号因认证失败过多而被锁定。
-        ds.setConnectionErrorRetryAttempts(config.getConnectionErrorRetryAttempts());
-        ds.setBreakAfterAcquireFailure(config.isBreakAfterAcquireFailure());
-        ds.setTimeBetweenConnectErrorMillis(config.getTimeBetweenConnectErrorMillis());
 
         // 只读数据源在 DataSource 层设置默认只读连接属性，作为 JDBC 驱动级别的第三重拦截。
         // 部分数据库驱动会据此拒绝写操作，不支持的驱动也不会报错。
@@ -101,7 +104,8 @@ public class DatabaseAdapterFactory {
         try {
             ds.init();
             log.info("数据源 [{}] 初始化成功: type={}, url={}", config.getName(), config.getType(), config.getUrl());
-        } catch (SQLException e) {
+        } catch (SQLException | RuntimeException e) {
+            closeQuietly(ds);
             log.error("数据源 [{}] 初始化失败: {}", config.getName(), e.getMessage());
             throw new RuntimeException("数据源初始化失败: " + config.getName(), e);
         }

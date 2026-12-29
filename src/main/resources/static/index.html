@@ -71,6 +71,24 @@
         dialog { border:0; border-radius:12px; width:min(720px,94vw); max-height:85vh; padding:24px; box-shadow:0 20px 80px #0004; }
         dialog::backdrop { background:#14203388; }
         dialog h2 { margin-top:0; }
+        .ds-table td { overflow-wrap: anywhere; }
+        .ds-table th, .ds-table .tag, .ds-actions button { white-space: nowrap; }
+        .ds-table th:last-child { width: 1%; }
+        .ds-actions { display: flex; gap: 8px; align-items: center; }
+        .ds-actions button { flex: none; padding: 6px 10px; font-size: 13px; line-height: 20px; }
+        .ds-actions .btn-edit { color: #fff; background: #1d4ed8; }
+        .ds-actions .btn-edit:hover { background: #1e40af; }
+        @media (max-width: 940px) {
+            .ds-table, .ds-table tbody { display: block; }
+            .ds-table thead { display: none; }
+            .ds-table tr { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 0; border-top: 1px solid #e2e8f0; }
+            .ds-table td { padding: 0; border: 0; min-width: 0; max-width: 100%; }
+            .ds-table td:first-child, .ds-table td:nth-child(6), .ds-table td:last-child { flex-basis: 100%; }
+            .ds-table td:first-child { font-weight: 600; }
+            .ds-table td:nth-child(6) { color: #475569; }
+            .ds-table td:empty { display: none; }
+            .ds-actions { flex-wrap: wrap; }
+        }
     </style>
 </head>
 <body>
@@ -137,7 +155,7 @@
 
     <div class="card">
         <h2>数据源配置 <button class="btn-ghost" style="float:right;padding:4px 14px;font-size:13px;" onclick="loadList()">刷新</button></h2>
-        <table>
+        <table class="ds-table">
             <thead>
             <tr>
                 <th>名称</th><th>类型</th><th>状态</th><th>只读</th><th>来源</th><th>描述</th><th>操作</th>
@@ -229,6 +247,7 @@
 
     // 编辑状态：editName 非空表示当前处于编辑模式（修改已有动态数据源）
     let editName = null;
+    let editPoolSettings = {};
 
     function token() {
         return document.getElementById('accessToken').value.trim();
@@ -313,15 +332,18 @@
                     : '<span class="tag tag-builtin">内置</span>';
                 const status = d.available !== false
                     ? '<span class="tag tag-online">已连接</span>'
-                    : '<span class="tag tag-offline">恢复失败</span>'
+                    : '<span class="tag tag-offline">连接异常</span>'
                         + (d.error ? `<div class="status-error">${esc(d.error)}</div>` : '');
                 const refresh = d.available !== false && ['dameng', 'oracle', 'mysql'].includes(d.type.toLowerCase())
                     ? `<button class="btn-ghost" data-source="${encodeURIComponent(d.name)}" onclick="refreshMetadata(this)">刷新索引</button>`
                     : '';
+                const source = encodeURIComponent(d.name);
+                const edit = d.dynamic
+                    ? `<button class="btn-edit" data-source="${source}" onclick="editDataSource(this.dataset.source)">编辑</button>`
+                    : '';
                 const del = d.dynamic
-                    ? `<button class="btn-ghost" style="padding:5px 12px;font-size:13px;margin-right:6px;" onclick="editDataSource('${encodeURIComponent(d.name)}')">编辑</button>`
-                        + `<button class="btn-del" onclick="removeDataSource('${encodeURIComponent(d.name)}')">删除</button>`
-                    : '<span style="color:#cbd5e1;font-size:13px;">—</span>';
+                    ? `<button class="btn-del" data-source="${source}" onclick="removeDataSource(this.dataset.source)">删除</button>`
+                    : '';
                 return `<tr>
                     <td>${esc(d.name)}</td>
                     <td>${esc(d.type)}</td>
@@ -329,7 +351,7 @@
                     <td>${ro}</td>
                     <td>${src}</td>
                     <td>${esc(d.description)}</td>
-                    <td>${refresh} ${del}</td>
+                    <td><div class="ds-actions">${edit}${refresh}${del}${!edit && !refresh ? '—' : ''}</div></td>
                 </tr>`;
             }).join('');
         } catch (e) {
@@ -373,6 +395,7 @@
     function collectForm() {
         const type = document.getElementById('f-type').value;
         const item = {
+            ...editPoolSettings,
             name: document.getElementById('f-name').value.trim(),
             type: type,
             url: document.getElementById('f-url').value.trim(),
@@ -464,6 +487,9 @@
             document.getElementById('f-readonly').checked = !!d.readonly;
             // 进入编辑模式：名称不可改，密钥留空则保持不变
             editName = real;
+            editPoolSettings = Object.fromEntries(['initialSize', 'minIdle', 'maxActive', 'maxWait',
+                'connectionErrorRetryAttempts', 'breakAfterAcquireFailure', 'timeBetweenConnectErrorMillis']
+                .filter(key => d[key] != null).map(key => [key, d[key]]));
             document.getElementById('f-name').disabled = true;
             document.getElementById('f-password').placeholder = '留空表示保持原密码不变';
             document.getElementById('f-apikey').placeholder = '留空表示保持原 API Key 不变';
@@ -494,6 +520,7 @@
         document.getElementById('saveBtn').textContent = '保存并注册';
         document.getElementById('cancelBtn').style.display = 'none';
         editName = null;
+        editPoolSettings = {};
     }
 
     async function removeDataSource(name) {

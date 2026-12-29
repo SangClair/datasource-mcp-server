@@ -258,6 +258,14 @@ public class DataSourceRegistry {
             info.setType(entry.getValue().getType());
             info.setReadonly(entry.getValue().isReadonly());
             info.setDynamic(entry.getValue().isDynamic());
+            if (dataSources.get(entry.getKey()) instanceof RecoveringDataSource pool
+                    && (pool.authenticationBlocked() || pool.isFailContinuous()
+                        || (pool.isAsyncInit() && pool.getInitialSize() > 0 && pool.getCreateCount() == 0))) {
+                info.setAvailable(false);
+                info.setError(pool.authenticationBlocked() ? "认证失败，已停止建连，请核对凭据"
+                        : !pool.isFailContinuous() ? "正在建立首次连接"
+                        : pool.isBreakAfterAcquireFailure() ? "建连重试已停止" : "连接中断，正在后台重试");
+            }
             list.add(info);
         }
         return list;

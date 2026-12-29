@@ -152,8 +152,16 @@ curl -X PUT http://localhost:8080/api/datasources/finance-oracle \
 - Kafka 的 `securityProtocol` 和 `saslMechanism` 会一并持久化；旧版 H2 表在启动时会自动补齐对应可空列。旧记录无法自动恢复原未保存的值，升级后需通过 Web 重新添加或保存一次 Kafka 数据源。
 - H2 数据库文件基础路径由 `mcp.dynamic-datasource-h2` 配置，默认 `${user.home}/.dameng-mcp/datasources`（实际生成 `datasources.mv.db`）。
 - H2 默认启用 `AUTO_SERVER` 以支持多进程共享；测试或明确只有单进程访问时，可将 `mcp.dynamic-datasource-h2-auto-server` 设为 `false`。
-- 启动时连接失败的动态数据源仍会显示在管理页面并标记为“恢复失败”，可直接编辑修复或删除；失败配置不会因保存其他数据源而从 H2 丢失。
+- 启动时连接失败的动态数据源仍会显示在管理页面并标记为“连接异常”，可直接编辑修复或删除；失败配置不会因保存其他数据源而从 H2 丢失。
 - **密码以明文存储**，请务必：限制数据库文件权限（如 `chmod 600`）、将服务部署在受信内网、使用只读数据库账户。
+
+### 关系型连接池断网恢复
+
+达梦、Oracle、MySQL 的内置和动态数据源在服务启动时异步建立初始连接。手动新增、修改和测试连接仍同步校验。管理页刷新数据源列表可查看连接异常说明。元数据索引的刷新周期独立于连接池。
+
+- 每个数据源默认 `connection-error-retry-attempts: 3`，连续第 4 次物理建连失败后进入后台重试，`time-between-connect-error-millis: 30000` 指定重试间隔。期间没有可用连接时请求快速失败。网络恢复后，成功建连会清除连续失败状态。不会自动重放 SQL。
+- `break-after-acquire-failure` 默认为 `false`。显式配置为 `true` 会在超过阈值时停止建连，无法自动恢复。动态源重试参数保存到 H2，旧记录升级时采用新默认值。
+- 识别到 SQLState 28、常见认证错误码或登录失败提示时停止该池的建连，避免反复提交错误凭据。动态源可在管理页核对凭据并重新保存，内置源修正配置后需重新加载服务。驱动返回未识别的错误时按普通建连失败处理。
 
 ### 访问令牌（保护 MCP 端点 + 管理 API）
 

@@ -33,12 +33,26 @@ class DataSourcePersistenceTest {
         try (Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "");
              Statement statement = connection.createStatement()) {
             statement.execute(LEGACY_DDL);
+            statement.execute("INSERT INTO DYNAMIC_DATASOURCE(NAME, TYPE) VALUES ('legacy','dameng')");
         }
 
         DataSourceProperties properties = new DataSourceProperties();
         properties.setDynamicDatasourceH2(storage.toString());
         properties.setDynamicDatasourceH2AutoServer(false);
         DataSourcePersistence persistence = new DataSourcePersistence(properties);
+
+        var legacy = persistence.load().get(0);
+        assertThat(legacy.isBreakAfterAcquireFailure()).isFalse();
+        assertThat(legacy.getConnectionErrorRetryAttempts()).isEqualTo(3);
+        assertThat(legacy.getTimeBetweenConnectErrorMillis()).isEqualTo(30000);
+        legacy.setBreakAfterAcquireFailure(true);
+        legacy.setConnectionErrorRetryAttempts(2);
+        legacy.setTimeBetweenConnectErrorMillis(15000);
+        persistence.saveAll(List.of(legacy));
+        var saved = new DataSourcePersistence(properties).load().get(0);
+        assertThat(saved.isBreakAfterAcquireFailure()).isTrue();
+        assertThat(saved.getConnectionErrorRetryAttempts()).isEqualTo(2);
+        assertThat(saved.getTimeBetweenConnectErrorMillis()).isEqualTo(15000);
 
         DataSourceProperties.DataSourceItem kafka = new DataSourceProperties.DataSourceItem();
         kafka.setName("secure-kafka");

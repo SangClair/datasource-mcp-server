@@ -60,14 +60,17 @@ public class DataSourcePersistence {
     /** 旧版 H2 表的向后兼容迁移，可重复执行。 */
     private static final List<String> MIGRATIONS = List.of(
             "ALTER TABLE " + TABLE + " ADD COLUMN IF NOT EXISTS SECURITY_PROTOCOL VARCHAR(50)",
-            "ALTER TABLE " + TABLE + " ADD COLUMN IF NOT EXISTS SASL_MECHANISM VARCHAR(50)"
+            "ALTER TABLE " + TABLE + " ADD COLUMN IF NOT EXISTS SASL_MECHANISM VARCHAR(50)",
+            "ALTER TABLE " + TABLE + " ADD COLUMN IF NOT EXISTS RETRY_ATTEMPTS INT DEFAULT 3 NOT NULL",
+            "ALTER TABLE " + TABLE + " ADD COLUMN IF NOT EXISTS BREAK_ON_FAILURE BOOLEAN DEFAULT FALSE NOT NULL",
+            "ALTER TABLE " + TABLE + " ADD COLUMN IF NOT EXISTS RETRY_INTERVAL_MS BIGINT DEFAULT 30000 NOT NULL"
     );
 
     private static final String INSERT_SQL =
             "INSERT INTO " + TABLE + " (NAME, DESCRIPTION, TYPE, URL, USERNAME, PASSWORD, READONLY, " +
                     "INITIAL_SIZE, MIN_IDLE, MAX_ACTIVE, MAX_WAIT, HOST, PORT, DATABASE_INDEX, API_KEY, " +
-                    "SECURITY_PROTOCOL, SASL_MECHANISM) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    "SECURITY_PROTOCOL, SASL_MECHANISM, RETRY_ATTEMPTS, BREAK_ON_FAILURE, RETRY_INTERVAL_MS) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SELECT_SQL = "SELECT * FROM " + TABLE;
 
@@ -194,6 +197,9 @@ public class DataSourcePersistence {
         item.setMinIdle(rs.getInt("MIN_IDLE"));
         item.setMaxActive(rs.getInt("MAX_ACTIVE"));
         item.setMaxWait(rs.getLong("MAX_WAIT"));
+        item.setConnectionErrorRetryAttempts(rs.getInt("RETRY_ATTEMPTS"));
+        item.setBreakAfterAcquireFailure(rs.getBoolean("BREAK_ON_FAILURE"));
+        item.setTimeBetweenConnectErrorMillis(rs.getLong("RETRY_INTERVAL_MS"));
         item.setHost(rs.getString("HOST"));
         item.setPort(getNullableInt(rs, "PORT"));
         item.setDatabase(getNullableInt(rs, "DATABASE_INDEX"));
@@ -223,6 +229,9 @@ public class DataSourcePersistence {
         ps.setString(15, item.getApiKey());
         ps.setString(16, item.getSecurityProtocol());
         ps.setString(17, item.getSaslMechanism());
+        ps.setInt(18, item.getConnectionErrorRetryAttempts());
+        ps.setBoolean(19, item.isBreakAfterAcquireFailure());
+        ps.setLong(20, item.getTimeBetweenConnectErrorMillis());
     }
 
     private Integer getNullableInt(ResultSet rs, String column) throws SQLException {

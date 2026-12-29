@@ -39,7 +39,7 @@ public class DataSourceInfo {
     private boolean available = true;
 
     /**
-     * 启动恢复失败原因，仅在 {@link #available} 为 false 时返回。
+     * 连接状态说明或启动恢复失败原因，仅在 {@link #available} 为 false 时返回。
      */
     private String error;
 }

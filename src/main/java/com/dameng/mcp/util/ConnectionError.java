@@ -5,7 +5,7 @@ package com.dameng.mcp.util;
  * <p>
  * 用于区分「数据库连接/认证层面失败」（如账号密码错误、数据库不可达）与「SQL 执行失败」。
  * 连接类失败会反复消耗连接尝试、放大账号锁定风险，因此各 Tool 服务检测到此类错误时，
- * 直接向调用方（agent）返回友好且明确的提示，并说明已停止重试。
+ * 直接向调用方（agent）返回友好且明确的提示，。
  * </p>
  */
 public final class ConnectionError {
@@ -52,7 +52,7 @@ public final class ConnectionError {
      */
     public static String describe(Throwable t, String datasource) {
         return "数据源 [" + datasource + "] 连接失败（可能为账号/密码错误或数据库不可达，而非 SQL 本身的问题）。"
-                + "为避免反复尝试连接导致账号被锁定，本服务已停止对该数据源的重试。"
+                + "请查看管理页连接状态，网络故障默认后台重试，认证失败需核对凭据。"
                 + "请先检查并修复该数据源的账号、密码或连接地址后，再重新发起调用。"
                 + "具体错误：" + rootMessage(t);
     }

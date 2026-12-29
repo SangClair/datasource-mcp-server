@@ -64,6 +64,10 @@ public class DataSourceManager {
      * 供 {@code DataSourceConfig} 加载 yml 内置及持久化的动态数据源使用。
      */
     public void registerStartup(DataSourceProperties.DataSourceItem item) {
+        register(item, true);
+    }
+
+    private void register(DataSourceProperties.DataSourceItem item, boolean startup) {
         String type = item.getType() == null ? "" : item.getType().toLowerCase();
         switch (type) {
             case "elasticsearch": {
@@ -82,7 +86,7 @@ public class DataSourceManager {
                 break;
             }
             default: {
-                DatabaseAdapterFactory.Registration reg = factory.create(item);
+                DatabaseAdapterFactory.Registration reg = startup ? factory.create(item, true) : factory.create(item);
                 registry.register(item.getName(), reg.adapter(), reg.dataSource(), item);
             }
         }
@@ -133,8 +137,8 @@ public class DataSourceManager {
         // 标记为动态数据源
         item.setDynamic(true);
 
-        // 根据类型创建并注册（内部会做连通性校验，失败抛异常）
-        registerStartup(item);
+        // 手动新增时同步校验，启动恢复时才允许异步建连
+        register(item, false);
 
         // 持久化全部动态数据源
         persistAllDynamicConfigs();

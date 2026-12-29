@@ -89,6 +89,10 @@ mcp:
     username: YOUR_DB_USER
     password: YOUR_DB_PASSWORD
     readonly: true
+    # 连续第 4 次建连失败后每 30 秒重试，识别到认证错误时立即停止。
+    connection-error-retry-attempts: 3
+    break-after-acquire-failure: false
+    time-between-connect-error-millis: 30000
   # - name: example-mysql
   #   description: "MySQL 示例库"
   #   type: mysql
