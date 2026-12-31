@@ -8,6 +8,7 @@ import com.dameng.mcp.adapter.mysql.MysqlDialect;
 import com.dameng.mcp.adapter.oracle.OracleDatabaseAdapter;
 import com.dameng.mcp.adapter.oracle.OracleDialect;
 import com.dameng.mcp.config.DataSourceProperties;
+import com.dameng.mcp.config.McpToolProperties;
 import com.dameng.mcp.security.SqlSecurityValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,7 +31,10 @@ public class DatabaseAdapterFactory {
 
     private final SqlSecurityValidator securityValidator;
 
-    public DatabaseAdapterFactory(SqlSecurityValidator securityValidator) {
+    private final JdbcResultReader resultReader;
+
+    public DatabaseAdapterFactory(SqlSecurityValidator securityValidator, McpToolProperties properties) {
+        this.resultReader = new JdbcResultReader(properties.getMaxItemChars());
         this.securityValidator = securityValidator;
     }
 
@@ -55,13 +59,13 @@ public class DatabaseAdapterFactory {
         DatabaseAdapter adapter;
         switch (type) {
             case "dameng":
-                adapter = new DamengDatabaseAdapter(jdbcTemplate, new DamengDialect(), securityValidator, config.isReadonly());
+                adapter = new DamengDatabaseAdapter(jdbcTemplate, new DamengDialect(), securityValidator, config.isReadonly(), resultReader);
                 break;
             case "oracle":
-                adapter = new OracleDatabaseAdapter(jdbcTemplate, new OracleDialect(), securityValidator, config.isReadonly());
+                adapter = new OracleDatabaseAdapter(jdbcTemplate, new OracleDialect(), securityValidator, config.isReadonly(), resultReader);
                 break;
             case "mysql":
-                adapter = new MysqlDatabaseAdapter(jdbcTemplate, new MysqlDialect(), securityValidator, config.isReadonly());
+                adapter = new MysqlDatabaseAdapter(jdbcTemplate, new MysqlDialect(), securityValidator, config.isReadonly(), resultReader);
                 break;
             default:
                 // 类型非法时关闭已创建的数据源，避免连接泄漏

@@ -3,6 +3,7 @@ package com.dameng.mcp.adapter.oracle;
 import com.dameng.mcp.metadata.SchemaSnapshot;
 import com.dameng.mcp.metadata.CatalogReader;
 import com.dameng.mcp.adapter.DatabaseAdapter;
+import com.dameng.mcp.adapter.JdbcResultReader;
 import com.dameng.mcp.model.ColumnInfo;
 import com.dameng.mcp.model.ColumnStatistics;
 import com.dameng.mcp.model.QueryResult;
@@ -17,10 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +38,7 @@ public class OracleDatabaseAdapter implements DatabaseAdapter {
     private static final int DEFAULT_QUERY_TIMEOUT_SECONDS = 30;
 
     private final JdbcTemplate jdbcTemplate;
+    private final JdbcResultReader resultReader;
     private final OracleDialect dialect;
     private final SqlSecurityValidator securityValidator;
     /**
@@ -51,7 +50,8 @@ public class OracleDatabaseAdapter implements DatabaseAdapter {
     public OracleDatabaseAdapter(JdbcTemplate jdbcTemplate,
                                  OracleDialect dialect,
                                  SqlSecurityValidator securityValidator,
-                                 boolean readonly) {
+                                 boolean readonly, JdbcResultReader resultReader) {
+        this.resultReader = resultReader;
         this.jdbcTemplate = jdbcTemplate;
         this.dialect = dialect;
         this.securityValidator = securityValidator;
@@ -157,7 +157,7 @@ public class OracleDatabaseAdapter implements DatabaseAdapter {
                         ps.setMaxRows(maxRows);
                     }
                     try (ResultSet rs = ps.executeQuery()) {
-                        return mapResultSet(rs);
+                        return resultReader.extractData(rs);
                     }
                 } finally {
                     try {
@@ -187,7 +187,7 @@ public class OracleDatabaseAdapter implements DatabaseAdapter {
         String sql = dialect.getSampleDataQuery(schema, table, limit);
         log.debug("executeSampleQuery SQL: {}", sql);
         try {
-            return jdbcTemplate.queryForList(sql);
+            return jdbcTemplate.query(sql, resultReader).getRows();
         } catch (DataAccessException e) {
             log.error("采样查询失败：schema={}, table={}", schema, table, e);
             throw new RuntimeException("采样查询失败：" + e.getMessage(), e);
@@ -274,33 +274,5 @@ public class OracleDatabaseAdapter implements DatabaseAdapter {
             log.error("DDL/通用 SQL 执行失败：{}", validatedSql, e);
             throw new RuntimeException("DDL/通用 SQL 执行失败：" + e.getMessage(), e);
         }
-    }
-
-    /**
-     * 将 ResultSet 转换为 QueryResult 数据结构。
-     */
-    private QueryResult mapResultSet(ResultSet rs) throws SQLException {
-        ResultSetMetaData metaData = rs.getMetaData();
-        int columnCount = metaData.getColumnCount();
-
-        List<String> columns = new ArrayList<>(columnCount);
-        for (int i = 1; i <= columnCount; i++) {
-            columns.add(metaData.getColumnLabel(i));
-        }
-
-        List<Map<String, Object>> rows = new ArrayList<>();
-        while (rs.next()) {
-            Map<String, Object> row = new LinkedHashMap<>(columnCount);
-            for (int i = 1; i <= columnCount; i++) {
-                row.put(columns.get(i - 1), rs.getObject(i));
-            }
-            rows.add(row);
-        }
-
-        QueryResult result = new QueryResult();
-        result.setColumns(columns);
-        result.setRows(rows);
-        result.setTotalRows(rows.size());
-        return result;
     }
 }
